@@ -1,0 +1,195 @@
+@page "/"
+@implements IDisposable
+@inject HobgoblinSession Session
+@inject IJSRuntime JS
+
+<PageTitle>Hobgoblin</PageTitle>
+<div class="app-shell">
+    <header class="topbar">
+        <a class="brand" href="https://harp-tech.org" title="Harp">
+            <img src="logo.svg" alt="Harp" />
+            <span class="brand-divider" aria-hidden="true"></span><span>Hobgoblin</span>
+        </a>
+        <nav class="sections" aria-label="Views">
+            <button class="@(!advanced ? "selected" : "")" aria-current="@(!advanced ? "page" : null)" @onclick="() => advanced = false">@Icons.Basic <span>Basic</span></button>
+            <button class="@(advanced ? "selected" : "")" aria-current="@(advanced ? "page" : null)" @onclick="() => advanced = true">@Icons.Advanced <span>Advanced</span></button>
+        </nav>
+        <nav class="nav-links">
+            <a href="../">Docs</a>
+            <a href="https://github.com/bruno-f-cruz/device.hobgoblin" aria-label="Hobgoblin on GitHub">@Icons.GitHub</a>
+            <button class="theme-button" aria-label="Toggle theme" title="Toggle theme" @onclick="ToggleTheme">@Icons.Theme</button>
+        </nav>
+    </header>
+
+    <div class="device-bar">
+        <span class="status-dot @(Session.Connected ? "online" : "")"></span>
+        <div class="device-bar-title"><strong>@(Session.Connected ? "Connected" : Session.Busy ? "Connecting…" : "No device connected")</strong></div>
+        <span class="spacer"></span>
+        <button class="button outline" disabled="@(Session.Busy || !Session.Supported)" @onclick="ConnectOrDisconnect">
+            @(Session.Connected ? "Disconnect" : "Connect")
+        </button>
+    </div>
+
+    <main>
+        @if (!Session.Supported)
+        {
+            <div class="alert">Use desktop Chrome or Edge on HTTPS or localhost to connect over USB.</div>
+        }
+        @if (Session.Error is not null)
+        {
+            <div class="alert" role="alert">@Session.Error</div>
+        }
+
+        <div class="hobgoblin-grid basic-grid" hidden="@advanced">
+            <Timeline Reporting="@Session.Reporting" />
+            <aside class="io-sidebar" aria-label="Device inputs and outputs">
+                <section class="card">
+                    <div class="card-header"><h2>Digital inputs</h2></div>
+                    <div class="pin-tiles">
+                        @foreach (var line in InputLines)
+                        {
+                            var level = Session.Inputs?.HasFlag(line);
+                            <div class="pin-tile">
+                                <span class="signal @Signal(level)"></span><span>@line</span><strong>@Level(level)</strong>
+                            </div>
+                        }
+                    </div>
+                </section>
+                <section class="card">
+                    <div class="card-header"><h2>Digital outputs</h2></div>
+                    <div class="pin-tiles output-tiles">
+                        @foreach (var line in OutputLines)
+                        {
+                            var level = Session.Outputs?.HasFlag(line);
+                            var pulsing = Session.Train(line)?.Running == true;
+                            var status = pulsing ? "Pulsing" : Level(level);
+                            <button type="button" class="pin-tile output-tile" disabled="@Locked"
+                                    title="Toggle @line and stop any pulse train on this line"
+                                    aria-label="@($"{line} {status}. Toggle output.")"
+                                    @onclick="() => Session.ToggleOutputAsync(line)">
+                                <span class="signal @(pulsing ? "pulsing" : Signal(level))"></span><span>@line</span><strong>@status</strong>
+                            </button>
+                        }
+                    </div>
+                </section>
+                <section class="card">
+                    <div class="card-header"><h2>Analog inputs</h2></div>
+                    <div class="pin-tiles analog-tiles">
+                        <div class="pin-tile"><span>GP26 · ADC 0</span><strong>@Reading(Session.Analog?.AnalogInput0)</strong></div>
+                        <div class="pin-tile"><span>GP27 · ADC 1</span><strong>@Reading(Session.Analog?.AnalogInput1)</strong></div>
+                        <div class="pin-tile"><span>GP28 · ADC 2</span><strong>@Reading(Session.Analog?.AnalogInput2)</strong></div>
+                    </div>
+                </section>
+            </aside>
+        </div>
+
+        @if (advanced)
+        {
+            <div class="hobgoblin-grid">
+                <section class="card">
+                    <div class="card-header"><h2>Pulse trains</h2></div>
+                    <div class="io-body pulse-form">
+                        <label for="pulse-line">Output</label>
+                        <select id="pulse-line" @bind="pulseLine" @bind:after="LoadPulseDraft">
+                            @foreach (var line in OutputLines)
+                            {
+                                <option value="@line">@line</option>
+                            }
+                        </select>
+                        <div class="pulse-fields">
+                            <label>Width (µs)<input type="number" min="1" step="1" @bind="width" /></label>
+                            <label>Period (µs)<input type="number" min="1" step="1" @bind="period" /></label>
+                            <label>Pulse count<input type="number" min="1" step="1" disabled="@continuous" @bind="count" /></label>
+                        </div>
+                        <label class="check-label"><input type="checkbox" @bind="continuous" /> Continuous</label>
+                        <div class="inline-actions">
+                            <button class="button primary" disabled="@(Locked || !ValidDraft)" @onclick="StartPulse">Start</button>
+                            <button class="button outline" disabled="@(Locked || Session.Train(pulseLine)?.Running != true)" @onclick="() => Session.StopAsync(pulseLine)">Stop</button>
+                        </div>
+                        @if (Session.Train(pulseLine) is { } train)
+                        {
+                            <p class="muted-small">@(train.Running ? $"Running · {train.Width} µs wide / {train.Period} µs period · {(train.Count == 0 ? "continuous" : $"{train.Count} pulses configured")}" : "Stopped")</p>
+                        }
+                        <div class="train-summary">
+                            @foreach (var line in OutputLines)
+                            {
+                                var running = Session.Train(line)?.Running;
+                                <button class="button outline @(line == pulseLine ? "current-pin" : "")" aria-pressed="@(line == pulseLine)" title="@(running is null ? "Unknown" : running.Value ? "Running" : "Stopped")" @onclick="() => SelectPulse(line)">
+                                    <span class="signal @Signal(running)"></span>@line
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </section>
+                <section class="card">
+                    <div class="card-header"><h2>Pulse-start reporting</h2></div>
+                    <div class="io-body">
+                        <div class="bank-lines">
+                            @foreach (var line in OutputLines)
+                            {
+                                <label class="check-label"><input type="checkbox" disabled="@(Locked || Session.Reporting is null)"
+                                    checked="@reportingDraft.HasFlag(line)" @onchange="e => EditReporting(line, (bool)e.Value!)" /> @line</label>
+                            }
+                        </div>
+                        <button class="button primary" disabled="@(Locked || Session.Reporting is null || reportingDraft == Session.Reporting)"
+                                @onclick="() => Session.SetReportingAsync(reportingDraft)">Apply reporting</button>
+                        <p class="muted-small">Enable reporting on lines whose pulses you want to plot.</p>
+                    </div>
+                </section>
+            </div>
+        }
+    </main>
+</div>
+
+@code {
+    static readonly DigitalInputs[] InputLines = Enum.GetValues<DigitalInputs>().Where(line => line != 0).ToArray();
+    static readonly DigitalOutputs[] OutputLines = PulseRegisters.All.Select(register => register.Line).ToArray();
+    DigitalOutputs pulseLine = DigitalOutputs.GP15;
+    DigitalOutputs reportingDraft;
+    uint? width = 500_000;
+    uint? period = 1_000_000;
+    uint? count = 1;
+    bool continuous;
+    bool advanced;
+    bool Locked => !Session.Connected || Session.Busy;
+    bool ValidDraft => width is > 0 && period is > 0 && width <= period && (continuous || count is > 0);
+
+    protected override void OnInitialized() => Session.Changed += SessionChanged;
+
+    async Task ConnectOrDisconnect()
+    {
+        if (Session.Connected) await Session.DisconnectAsync();
+        else
+        {
+            await Session.ConnectAsync();
+            reportingDraft = Session.Reporting.GetValueOrDefault();
+            LoadPulseDraft();
+        }
+    }
+
+    void SessionChanged() => _ = InvokeAsync(StateHasChanged);
+    Task ToggleTheme() => JS.InvokeVoidAsync("hobgoblinToggleTheme").AsTask();
+    Task StartPulse() => Session.StartAsync(pulseLine, new(width!.Value, period!.Value, continuous ? 0 : count!.Value));
+    void EditReporting(DigitalOutputs line, bool enabled)
+        => reportingDraft = enabled ? reportingDraft | line : reportingDraft & ~line;
+
+    void SelectPulse(DigitalOutputs line)
+    {
+        pulseLine = line;
+        LoadPulseDraft();
+    }
+
+    void LoadPulseDraft()
+    {
+        var train = Session.Train(pulseLine);
+        width = train is { Width: > 0 } ? train.Value.Width : 500_000;
+        period = train is { Period: > 0 } ? train.Value.Period : 1_000_000;
+        continuous = train?.Count == 0;
+        count = train is { Count: > 0 } ? train.Value.Count : 1;
+    }
+
+    static string Level(bool? high) => high switch { true => "High", false => "Low", _ => "—" };
+    static string Signal(bool? high) => high switch { true => "on", false => "off", _ => "unknown" };
+    static string Reading(ushort? counts) => counts is { } value ? $"{value} counts" : "—";
+    public void Dispose() => Session.Changed -= SessionChanged;
+}

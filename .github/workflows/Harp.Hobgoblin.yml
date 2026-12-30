@@ -325,6 +325,9 @@ jobs:
         id: build-documentation
         run: dotnet docfx build docs/docfx.json
 
+      - name: Publish Hobgoblin web app into documentation
+        run: pwsh docs/publish-app.ps1
+
       # ----------------------------------------------------------------------- Collect artifacts
       - name: Collect documentation metadata
         uses: actions/upload-artifact@v7

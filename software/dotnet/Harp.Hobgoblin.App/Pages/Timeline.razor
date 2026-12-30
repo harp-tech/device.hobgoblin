@@ -1,0 +1,112 @@
+@implements IAsyncDisposable
+@inject HobgoblinSession Session
+@inject IJSRuntime JS
+
+<section class="card timeline-card">
+    <div class="card-header timeline-header">
+        <h2>Live timeline</h2>
+        <div class="inline-actions">
+            <label for="timeline-window">Window</label>
+            <select id="timeline-window" @bind="seconds" @bind:after="SetView">
+                <option value="5">5 s</option>
+                <option value="10">10 s</option>
+                <option value="30">30 s</option>
+            </select>
+            <button class="button outline" @onclick="TogglePause">@(paused ? "Resume" : "Pause")</button>
+        </div>
+    </div>
+    <div class="timeline-filters">
+        <label class="check-label"><input type="checkbox" @bind="adc0" @bind:after="SetView" /><span class="trace-key adc0"></span>ADC 0</label>
+        <label class="check-label"><input type="checkbox" @bind="adc1" @bind:after="SetView" /><span class="trace-key adc1"></span>ADC 1</label>
+        <label class="check-label"><input type="checkbox" @bind="adc2" @bind:after="SetView" /><span class="trace-key adc2"></span>ADC 2</label>
+        <label class="check-label"><input type="checkbox" @bind="showInputs" @bind:after="SetView" /> Digital inputs</label>
+        <label class="check-label"><input type="checkbox" @bind="showOutputs" @bind:after="SetView" /> Digital outputs</label>
+    </div>
+    <div class="timeline-plot" @ref="plot">
+        <canvas aria-label="Harp timeline">Live time series for analog inputs, digital inputs, and digital output levels and pulses.</canvas>
+    </div>
+    @if ((Reporting is { } current && (byte)current != byte.MaxValue) || Session.DroppedPoints > 0)
+    {
+        <div class="timeline-footer muted-small">
+            @if (Reporting is { } mask && (byte)mask != byte.MaxValue)
+            {
+                var muted = PulseRegisters.All.Where(register => !mask.HasFlag(register.Line)).Select(register => register.Line);
+                <span>Pulse starts disabled on @string.Join(", ", muted)</span>
+            }
+            @if (Session.DroppedPoints > 0)
+            {
+                <span>@Session.DroppedPoints timeline points dropped</span>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public DigitalOutputs? Reporting { get; set; }
+
+    readonly CancellationTokenSource cancellation = new();
+    ElementReference plot;
+    IJSObjectReference? module;
+    Task? updates;
+    bool paused;
+    bool adc0 = true;
+    bool adc1 = true;
+    bool adc2 = true;
+    bool showInputs = true;
+    bool showOutputs = true;
+    int seconds = 10;
+    int version = -1;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/timeline.js");
+        await module.InvokeVoidAsync("attach", plot);
+        updates = UpdateAsync();
+    }
+
+    async Task UpdateAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellation.Token))
+            {
+                await Session.RefreshOutputsAfterStopAsync();
+                var batch = Session.DrainTimeline();
+                if (batch.Length > 0 || version != Session.TimelineVersion)
+                {
+                    if (version != Session.TimelineVersion) paused = false;
+                    version = Session.TimelineVersion;
+                    await module!.InvokeVoidAsync("append", cancellation.Token, plot, version, batch);
+                    StateHasChanged();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+    }
+
+    async Task SetView()
+    {
+        if (module is not null)
+            await module.InvokeVoidAsync("setView", plot, seconds, new[] { adc0, adc1, adc2 }, showInputs, showOutputs, paused);
+    }
+
+    async Task TogglePause()
+    {
+        paused = !paused;
+        await SetView();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        cancellation.Cancel();
+        if (updates is not null) await updates;
+        if (module is not null)
+        {
+            await module.InvokeVoidAsync("detach", plot);
+            await module.DisposeAsync();
+        }
+        cancellation.Dispose();
+    }
+}

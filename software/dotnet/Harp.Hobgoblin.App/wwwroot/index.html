@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hobgoblin</title>
+  <base href="./" />
+  <link rel="icon" href="logo.svg" type="image/svg+xml" />
+  <link rel="preload" id="webassembly" />
+  <link rel="stylesheet" href="css/app.css" />
+  <script>
+    // Apply the saved choice before the loading screen appears.
+    const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+    let chosenTheme;
+    try { chosenTheme = localStorage.getItem('hobgoblin:theme'); } catch { }
+    const applyTheme = () => {
+      document.documentElement.dataset.theme = chosenTheme || (systemTheme.matches ? 'dark' : 'light');
+    };
+    applyTheme();
+    systemTheme.addEventListener('change', applyTheme);
+    if (window.self !== window.top) {
+      document.documentElement.classList.add('embedded');
+      try {
+        const host = window.parent.document.documentElement;
+        const follow = () => {
+          const theme = host.getAttribute('data-bs-theme');
+          if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+        };
+        follow();
+        new window.parent.MutationObserver(follow).observe(host, { attributes: true, attributeFilter: ['data-bs-theme'] });
+      } catch { }
+    }
+    window.hobgoblinToggleTheme = () => {
+      const root = document.documentElement;
+      chosenTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+      try { localStorage.setItem('hobgoblin:theme', chosenTheme); } catch { }
+    };
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div class="boot">
+      <img src="logo.svg" alt="" width="56" height="56" />
+      <div class="boot-title">Hobgoblin</div>
+      <div class="boot-bar"><div></div></div>
+      <div class="boot-text">Loading Hobgoblin…</div>
+    </div>
+  </div>
+  <div id="blazor-error-ui">
+    Something went wrong. <a href="." class="reload">Reload</a>
+    <span class="dismiss">✕</span>
+  </div>
+  <script src="_framework/blazor.webassembly.js"></script>
+</body>
+</html>

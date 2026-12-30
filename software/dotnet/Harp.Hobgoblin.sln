@@ -5,6 +5,8 @@ VisualStudioVersion = 17.3.32825.248
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{063F4403-1190-43B3-8BC7-0B17980E33E0}") = "Harp.Hobgoblin", "Harp.Hobgoblin\Harp.Hobgoblin.csproj", "{7218B25B-9B6D-4177-9515-363406CCDB5A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Harp.Hobgoblin.App", "Harp.Hobgoblin.App\Harp.Hobgoblin.App.csproj", "{D08B7FE7-B8AA-4EDC-A138-618306098082}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -15,6 +17,10 @@ Global
 		{7218B25B-9B6D-4177-9515-363406CCDB5A}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7218B25B-9B6D-4177-9515-363406CCDB5A}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7218B25B-9B6D-4177-9515-363406CCDB5A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D08B7FE7-B8AA-4EDC-A138-618306098082}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D08B7FE7-B8AA-4EDC-A138-618306098082}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D08B7FE7-B8AA-4EDC-A138-618306098082}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D08B7FE7-B8AA-4EDC-A138-618306098082}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

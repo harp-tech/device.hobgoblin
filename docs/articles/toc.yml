@@ -5,6 +5,7 @@
 - name: Getting started
 - href: assembly.md
 - href: installation.md
+- href: app.md
 - href: bonsai.md
 - name: Tutorials
 - href: acquisition-and-control.md
